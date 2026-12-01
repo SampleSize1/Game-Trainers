@@ -1,18 +1,29 @@
+// @ts-check
 /* Blackjack Trainer
  *
- * Two skills, each split into drills, each drill with three modes (Study, Practice, Test):
+ * Two skills, each split into drills, each drill with three modes (Explore, Learn, Test; in the code and saved data
+ * still study, practice, test):
  *   Strategy  the best play for every hand against every dealer card (basic strategy)
  *   Counting  card values, running count, true count, index plays, and a full table to put it together
  *
  * The page is plain HTML built by this file; there is no framework and no build step.
- * data.js holds the expected value of every play (window.BJ_EV); the strategy charts are read off those
- * numbers here (decide), so the chart, the quiz answers and the "that cost you X%" notes can never disagree.
+ * data/ev.js holds the expected value of every play (window.BJ_EV); the strategy charts are read off those
+ * numbers (core/strategy.js), so the chart, the quiz answers and the "that cost you X%" notes can never disagree.
+ * What it knows about the game is in core/ (the cards, basic strategy, counting), with no page code, so the unit
+ * tests can hold it to the published charts (tests/unit/blackjack-trainer/); this file is the page.
  * Settings, best scores and the hands you miss are saved in the browser through /js/progress.js.
  * Every word it shows is in text.js, looked up through the site's language module (/js/language.js).
+ * The screen around the table is the shell every tool shares (../shell/: the settings rows and their "i",
+ * Preferences, Keys, the first-visit card, the result of a test in the name's place, the sound).
  */
 import { EN, t, useLanguage } from './text.js';
+import { RANKS, SUITS, pip, val, isRed, newDecks, shuffle, cardOf, handTotal, describe } from './core/cards.js';
+import { UPS, PAIRS, upIndex, decide as decideFor, chartCode as chartCodeFor, houseEdge as houseEdgeFor } from './core/strategy.js';
+import { SYSTEMS, tagOf as tagIn, deckSum as deckSumOf, balanced as isBalanced, tagValues as tagValuesOf, INDEX_PLAYS, spreadFor, betUnits, rungs, trueCountFreq, EDGE_PER_TC, edgeAt } from './core/counting.js';
+import { h, layer as shellText, startShell } from '../../shell/shell.js';
 
-const lang = await SiteLanguage.open({ layers: [{ text: EN, files: new URL('lang/', import.meta.url) }] });
+// its own words, then the shell's (the words every tool's screen says the same way: Preferences, Explore…)
+const lang = await SiteLanguage.open({ layers: [{ text: EN, files: new URL('../lang/', import.meta.url) }, shellText] });
 useLanguage(lang);
 
 (function () {
@@ -24,33 +35,13 @@ useLanguage(lang);
 		: { get: (k, d) => d, set: () => {} };
 
 	// ------------------------------------------------------------------ small helpers
-	function h(tag, attrs, kids) {
-		const el = document.createElement(tag);
-		for (const k in attrs || {}) {
-			const v = attrs[k];
-			if (v == null || v === false) continue;
-			if (k === 'class') el.className = v;
-			else if (k === 'text') el.textContent = v;
-			else if (k === 'html') el.innerHTML = v;
-			else if (k === 'style') el.style.cssText = v;
-			else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
-			else el.setAttribute(k, v === true ? '' : v);
-		}
-		for (const kid of [].concat(kids || [])) if (kid) el.append(kid);
-		return el;
-	}
 	const rnd = (n) => Math.floor(Math.random() * n);
 	const pick = (arr) => arr[rnd(arr.length)];
-	function shuffle(arr) {
-		for (let i = arr.length - 1; i > 0; i--) {
-			const j = rnd(i + 1);
-			[arr[i], arr[j]] = [arr[j], arr[i]];
-		}
-		return arr;
-	}
 	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-	const signed = (n) => (n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '0');
-	const pct = (ev) => (ev >= 0 ? '+' : '−') + Math.abs(ev * 100).toFixed(1) + '%';
+	// On a page laid out right to left a sign stays in front of its number ("+3", not "3+"): the number is isolated
+	const ltr = (s) => (document.documentElement.dir === 'rtl' ? '\u2066' + s + '\u2069' : s);
+	const signed = (n) => ltr(n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '0');
+	const pct = (ev) => ltr((ev >= 0 ? '+' : '−') + Math.abs(ev * 100).toFixed(1) + '%');
 	const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 	const cap = (s) => s.charAt(0).toLocaleUpperCase(lang.tag) + s.slice(1);
 	function decksText(x) {
@@ -92,26 +83,13 @@ useLanguage(lang);
 	const section = () => S.section[S.skill];
 
 	// ------------------------------------------------------------------ cards
-	const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-	const SUITS = ['s', 'h', 'd', 'c'];
-	const pip = (c) => (c.r === 0 ? 11 : Math.min(c.r + 1, 10)); // blackjack value, ace as 11
-	const val = (c) => Math.min(c.r, 9); // 0 ace, 1..8 = 2..9, 9 = any ten
-	const isRed = (c) => c.s === 1 || c.s === 2;
-
-	function newDecks(n) {
-		const out = [];
-		for (let d = 0; d < n; d++) for (let s = 0; s < 4; s++) for (let r = 0; r < 13; r++) out.push({ r, s });
-		return out;
-	}
-	/** A card worth `v` (0 ace, 1..8 = 2..9, 9 = ten) in a random suit; tens come as 10, J, Q or K. */
-	const cardOf = (v) => ({ r: v === 9 ? 9 + rnd(4) : v, s: rnd(4) });
-
+	// (the cards themselves, with no page code: core/cards.js)
 	function cardEl(c, extra) {
-		if (!c) return h('div', { class: 'card back' + (extra ? ' ' + extra : ''), 'aria-label': t('card_back') });
+		if (!c) return h('div', { class: 'pcard back' + (extra ? ' ' + extra : ''), 'aria-label': t('card_back') });
 		const svg = (cls) =>
 			`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="#suit-${SUITS[c.s]}"/></svg>`;
 		const el = h('div', {
-			class: 'card' + (isRed(c) ? ' red' : '') + (extra ? ' ' + extra : ''),
+			class: 'pcard' + (isRed(c) ? ' red' : '') + (extra ? ' ' + extra : ''),
 			'aria-label': t('card_aria', { rank: RANKS[c.r], suit: t('suit.' + SUITS[c.s]) }),
 			html: `<span class="cr">${RANKS[c.r]}</span>${svg('cs')}${svg('cp')}`,
 		});
@@ -121,48 +99,13 @@ useLanguage(lang);
 		}
 		return el;
 	}
-	function handTotal(cards) {
-		let sum = 0;
-		let aces = 0;
-		for (const c of cards) {
-			sum += c.r === 0 ? 1 : pip(c);
-			if (c.r === 0) aces++;
-		}
-		const soft = aces > 0 && sum + 10 <= 21;
-		return { t: soft ? sum + 10 : sum, soft };
-	}
-
 	// ------------------------------------------------------------------ strategy: the best play
-	const UPS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'A'];
-	const upIndex = (c) => (c.r === 0 ? 9 : pip(c) - 2);
+	// (the chart itself, read off data/ev.js with no page code: core/strategy.js; these read the current rules)
 	// a play in words: 'play.<letter>' in text.js ('Hit'), and mid-sentence 'play_word.<letter>' ('hit')
-	const PAIRS = ['2', '3', '4', '5', '6', '7', '8', '9', 'T', 'A'];
-
-	/**
-	 * The best play and the value of each one, for a hand (kind + key, as in data.js) against upcard `ui`.
-	 * avail says what the rules allow right now: { double, split, surrender }.
-	 */
-	function decide(kind, key, ui, avail) {
-		const R = S.rules;
-		const row = window.BJ_EV[R.decks + (R.h17 ? 'H' : 'S')][kind][key];
-		const a = Object.assign({ double: true, split: kind === 'pair', surrender: R.surrender }, avail);
-		const ev = { H: row.H[ui], S: row.S[ui] };
-		if (a.double) ev.D = row.D[ui];
-		if (a.split && kind === 'pair') ev.P = (R.das ? row.P : row.N)[ui];
-		if (a.surrender) ev.R = -0.5;
-		let best = 'H';
-		for (const k in ev) if (ev[k] > ev[best]) best = k;
-		return { best, ev };
-	}
+	/** The best play and the value of each one, for a hand against upcard `ui`. avail: { double, split, surrender }. */
+	const decide = (kind, key, ui, avail) => decideFor(window.BJ_EV, S.rules, kind, key, ui, avail);
 	/** Chart code for a cell: H, S, D (else hit), Ds (else stand), P, Rh / Rs / Rp (surrender, else ...). */
-	function chartCode(kind, key, ui) {
-		const full = decide(kind, key, ui);
-		const noR = decide(kind, key, ui, { surrender: false });
-		const basic = decide(kind, key, ui, { double: false, split: false, surrender: false }).best;
-		let code = noR.best === 'D' ? (basic === 'H' ? 'D' : 'Ds') : noR.best;
-		if (full.best === 'R') code = 'R' + (noR.best === 'P' ? 'p' : basic.toLowerCase());
-		return code;
-	}
+	const chartCode = (kind, key, ui) => chartCodeFor(window.BJ_EV, S.rules, kind, key, ui);
 	// a chart code in words: 'code.<code>' in text.js ('Double (hit if you can’t)'), and mid-sentence 'code_word.<code>'
 
 	function handName(kind, key) {
@@ -199,51 +142,13 @@ useLanguage(lang);
 			.map((c) => t('rule_against', { play: cap(t('code_word.' + c)), ups: upRanges(groups[c]) }));
 		return parts.concat(t('rule_otherwise', { play: t('code_word.' + other) })).join(' ');
 	}
-	/** Which row of the tables a hand on the table belongs to (null: 21, nothing to decide). */
-	function describe(cards) {
-		const { t: total, soft } = handTotal(cards);
-		if (cards.length === 2 && pip(cards[0]) === pip(cards[1])) {
-			const p = pip(cards[0]);
-			return { kind: 'pair', key: p === 11 ? 'A' : p === 10 ? 'T' : String(p) };
-		}
-		if (total >= 21) return null;
-		return { kind: soft ? 'soft' : 'hard', key: total };
-	}
-
 	// ------------------------------------------------------------------ counting systems
-	// Tag of each card value: ace, 2..9, ten. start(decks): where an unbalanced count starts a shoe.
-	// (what each one is like, in words: 'system_note.<id>' in text.js)
-	const SYSTEMS = {
-		hilo: { name: 'Hi-Lo', tags: [-1, 1, 1, 1, 1, 1, 0, 0, 0, -1] },
-		ko: {
-			name: 'KO (Knock-Out)',
-			tags: [-1, 1, 1, 1, 1, 1, 1, 0, 0, -1],
-			start: (d) => 4 - 4 * d,
-		},
-		red7: {
-			name: 'Red Seven',
-			tags: [-1, 1, 1, 1, 1, 1, 0, 0, 0, -1],
-			red7: true,
-			start: (d) => -2 * d,
-		},
-		hiopt1: { name: 'Hi-Opt I', tags: [0, 0, 1, 1, 1, 1, 0, 0, 0, -1] },
-		hiopt2: { name: 'Hi-Opt II', tags: [0, 1, 1, 2, 2, 1, 1, 0, 0, -2] },
-		omega2: { name: 'Omega II', tags: [0, 1, 1, 2, 2, 2, 1, 0, -1, -2] },
-		zen: { name: 'Zen Count', tags: [-1, 1, 1, 2, 2, 2, 1, 0, 0, -2] },
-	};
+	// (the systems, with no page code: core/counting.js)
 	const sys = () => SYSTEMS[S.system] || SYSTEMS.hilo;
-	const tagOf = (c, system) => {
-		const y = system || sys();
-		if (y.red7 && c.r === 6) return isRed(c) ? 1 : 0;
-		return y.tags[val(c)];
-	};
-	const deckSum = (y) => newDecks(1).reduce((n, c) => n + tagOf(c, y), 0);
-	const balanced = (y) => deckSum(y || sys()) === 0;
-	const tagValues = (y) => {
-		const set = new Set((y || sys()).tags);
-		if ((y || sys()).red7) set.add(1);
-		return [...set].sort((a, b) => a - b);
-	};
+	const tagOf = (c, system) => tagIn(c, system || sys());
+	const deckSum = (y) => deckSumOf(y || sys());
+	const balanced = (y) => isBalanced(y || sys());
+	const tagValues = (y) => tagValuesOf(y || sys());
 	const tagClass = (n) => (n > 0 ? 'plus' : n < 0 ? 'minus' : 'zero');
 
 	// ------------------------------------------------------------------ the page: prompt, buttons, stats
@@ -253,10 +158,12 @@ useLanguage(lang);
 	let numberCb = null; // set while a count is being typed
 	let numberBuf = { neg: false, digits: '' };
 	let advance = null; // what Space / Enter does when there's no primary button
-	const session = { right: 0, total: 0, streak: 0, t0: 0, frozen: null };
+	const session = { right: 0, total: 0, streak: 0, longest: 0, t0: 0, frozen: null };
+	let ui = null; // the shell (../shell/shell.js): made at the end, once everything it asks about exists
 	const peek = {}; // the answer to the question on screen, for the automated checks in tools-src/
 
 	function prompt(p) {
+		if (ui) ui.clearResult();
 		const box = $('prompt');
 		box.classList.toggle('is-ok', p.state === 'ok');
 		box.classList.toggle('is-bad', p.state === 'bad');
@@ -280,7 +187,7 @@ useLanguage(lang);
 	}
 	function eyebrow() {
 		const d = DRILLS[S.skill].find((x) => x.id === section());
-		return t('skill.' + S.skill) + ' · ' + d.label + ' · ' + t('mode.' + mode());
+		return t('skill.' + S.skill) + ' · ' + d.label + ' · ' + t('shell.mode_' + mode());
 	}
 	const vs = (a, b) => `${a}<span class="vs">${t('vs')}</span>${b}`;
 
@@ -369,12 +276,23 @@ useLanguage(lang);
 		if (right) {
 			session.right++;
 			session.streak++;
+			session.longest = Math.max(session.longest, session.streak);
 		} else session.streak = 0;
+		if (ui) ui.sound.play(right ? 'correct' : 'wrong', session.streak);
 		showStats();
+	}
+	/** A test's result, in the name's place (the shell's): the score big, time, accuracy and longest streak beside it */
+	function showResult(score, total, time, isBest, more = {}) {
+		ui.result(Object.assign({
+			eyebrow: t('test_complete') + ' · ' + DRILLS[S.skill].find((x) => x.id === section()).label,
+			score, total, time, acc: Math.round((100 * score) / Math.max(1, total)) + '%', streak: session.longest, best: isBest,
+			again: start, ok: score, bad: total - score,
+		}, more));
+		advance = start;
 	}
 	function showStats() {
 		$('sAcc').textContent = session.total ? Math.round((100 * session.right) / session.total) + '%' : '–';
-		$('sStreak').textContent = session.streak;
+		$('sStreak').textContent = String(session.streak);
 		$('sTime').textContent = clock(elapsed());
 	}
 	const elapsed = () => (session.frozen != null ? session.frozen : session.t0 ? (Date.now() - session.t0) / 1000 : 0);
@@ -705,21 +623,14 @@ useLanguage(lang);
 				showBest();
 				const missed = new Set(misses.map(cellId));
 				showCharts(sec === 'trouble' ? 'all' : sec, { miss: (c) => missed.has(cellId(c)) });
-				prompt({
-					state: misses.length ? null : 'ok',
-					eyebrow: t('test_complete'),
-					name: `${score} / ${cells.length}`,
-					meta: `${Math.round((100 * score) / cells.length)}% · ${clock(time)}${newBest(isBest)}`,
-					bar: 1,
-					tip: misses.length ? t('misses_outlined', { n: misses.length }) : t('perfect_run'),
-				});
-				const list = [nextButton(t('go_again'), start)];
-				if (misses.length)
-					list.push({ id: 'misses', label: t('practise_misses'), wide: true, on: () => {
+				setActions([]);
+				showResult(score, cells.length, clock(time), isBest, {
+					hint: misses.length ? t('misses_outlined', { n: misses.length }) : t('perfect_run'),
+					misses: misses.length ? () => {
 						S.section.strategy = 'trouble';
 						setMode('practice');
-					} });
-				setActions(list);
+					} : null,
+				});
 			};
 			ask();
 		},
@@ -819,16 +730,9 @@ useLanguage(lang);
 					const isBest = saveBest(key, { score: 52 - wrong, total: 52, time }, (a, b) => a.score > b.score || (a.score === b.score && a.time < b.time));
 					showBest();
 					felt.innerHTML = '';
-					felt.append(h('div', { class: 'bigcount', text: `${52 - wrong} / 52` }));
-					prompt({
-						state: wrong ? null : 'ok',
-						eyebrow: t('test_complete'),
-						name: t('n_seconds', { n: time.toFixed(1) }),
-						meta: t('right_of', { n: 52 - wrong, total: 52 }) + newBest(isBest),
-						bar: 1,
-						tip: t(wrong ? 'values_retry' : 'values_perfect'),
-					});
-					return setActions([nextButton(t('go_again'), start)]);
+					felt.append(h('p', { class: 'note', html: t(wrong ? 'values_retry' : 'values_perfect') }));
+					setActions([]);
+					return showResult(52 - wrong, 52, t('sec', { n: time.toFixed(1) }), isBest);
 				}
 				const c = deck[i];
 				oneCard(c, ask, (right) => {
@@ -1125,16 +1029,10 @@ useLanguage(lang);
 					const isBest = saveBest(key, { score: total - wrong, total, time }, (a, b) => a.score > b.score || (a.score === b.score && a.time < b.time));
 					showBest();
 					felt.innerHTML = '';
-					felt.append(h('div', { class: 'bigcount', text: `${total - wrong} / ${total}` }));
-					prompt({
-						state: wrong ? null : 'ok',
-						eyebrow: t('test_complete'),
-						name: clock(time),
-						meta: t('right_of', { n: total - wrong, total }) + newBest(isBest),
-						bar: 1,
-						tip: t(S.level === 'easy' ? 'tc_easy_tip' : 'tc_hard_tip'),
-					});
-					return setActions([nextButton(t('go_again'), start)]);
+					felt.append(h('p', { class: 'note', html: t(S.level === 'easy' ? 'tc_easy_tip' : 'tc_hard_tip') }));
+					closeNumber();
+					setActions([]);
+					return showResult(total - wrong, total, clock(time), isBest);
 				}
 				const q = tcScenario();
 				peek.answer = q.lo;
@@ -1159,32 +1057,7 @@ useLanguage(lang);
 	};
 
 	// ------------------------------------------------------------------ counting: index plays
-	// Don Schlesinger's Illustrious 18 and Fab 4 (Hi-Lo, shoe game, dealer stands on soft 17):
-	// at a true count of `at` or more make the `hi` play, below it the `lo` play.
-	const INDEX_PLAYS = [
-		{ id: 'ins', up: 9, at: 3, hi: 'Y', lo: 'N' },
-		{ id: '16vT', total: 16, up: 8, at: 0, hi: 'S', lo: 'H' },
-		{ id: '15vT', total: 15, up: 8, at: 4, hi: 'S', lo: 'H' },
-		{ id: 'TTv5', pair: 9, up: 3, at: 5, hi: 'P', lo: 'S' },
-		{ id: 'TTv6', pair: 9, up: 4, at: 4, hi: 'P', lo: 'S' },
-		{ id: '10vT', total: 10, up: 8, at: 4, hi: 'D', lo: 'H' },
-		{ id: '12v3', total: 12, up: 1, at: 2, hi: 'S', lo: 'H' },
-		{ id: '12v2', total: 12, up: 0, at: 3, hi: 'S', lo: 'H' },
-		{ id: '11vA', total: 11, up: 9, at: 1, hi: 'D', lo: 'H' },
-		{ id: '9v2', total: 9, up: 0, at: 1, hi: 'D', lo: 'H' },
-		{ id: '10vA', total: 10, up: 9, at: 4, hi: 'D', lo: 'H' },
-		{ id: '9v7', total: 9, up: 5, at: 3, hi: 'D', lo: 'H' },
-		{ id: '16v9', total: 16, up: 7, at: 5, hi: 'S', lo: 'H' },
-		{ id: '13v2', total: 13, up: 0, at: -1, hi: 'S', lo: 'H' },
-		{ id: '12v4', total: 12, up: 2, at: 0, hi: 'S', lo: 'H' },
-		{ id: '12v5', total: 12, up: 3, at: -2, hi: 'S', lo: 'H' },
-		{ id: '12v6', total: 12, up: 4, at: -1, hi: 'S', lo: 'H' },
-		{ id: '13v3', total: 13, up: 1, at: -2, hi: 'S', lo: 'H' },
-		{ id: 's14vT', total: 14, up: 8, at: 3, hi: 'R', lo: 'H', fab: true },
-		{ id: 's15vT', total: 15, up: 8, at: 0, hi: 'R', lo: 'H', fab: true },
-		{ id: 's15v9', total: 15, up: 7, at: 2, hi: 'R', lo: 'H', fab: true },
-		{ id: 's15vA', total: 15, up: 9, at: 1, hi: 'R', lo: 'H', fab: true },
-	];
+	// (the Illustrious 18 and Fab 4, with no page code: core/counting.js)
 	// (Y and N, taking insurance or not, are plays too: 'play.Y' in text.js)
 	const devName = (p) => (p.id === 'ins' ? t('insurance') : t('dev_vs', { hand: p.pair != null ? '10,10' : p.total, up: UPS[p.up] }));
 	/** The rule for an index play: "16 vs 10: stand at a true count of 0 or more, otherwise hit." short: without the hand */
@@ -1300,15 +1173,14 @@ useLanguage(lang);
 					showBest();
 					felt.className = 'felt is-top';
 					felt.innerHTML = '';
-					felt.append(h('div', { class: 'bigcount', text: `${score} / ${qs.length}` }));
 					if (missed.length) {
 						const tbl = h('table', { class: 'devs' });
 						tbl.append(h('tr', { class: 'grp' }, h('td', { colspan: 2, text: t('missed') })));
 						[...new Set(missed)].forEach((p) => tbl.append(h('tr', {}, [h('td', { text: devName(p) }), h('td', { text: devRule(p, true) })])));
 						felt.append(tbl);
 					}
-					prompt({ state: missed.length ? null : 'ok', eyebrow: t('test_complete'), name: `${score} / ${qs.length}`, meta: clock(time) + newBest(isBest), bar: 1 });
-					return setActions([nextButton(t('go_again'), start)]);
+					setActions([]);
+					return showResult(score, qs.length, clock(time), isBest);
 				}
 				const q = qs[i];
 				devAsk(q.p, q.tc, t('n_of', { i: i + 1, n: qs.length }), i / qs.length, (id, truth) => {
@@ -1329,79 +1201,18 @@ useLanguage(lang);
 	};
 
 	// ------------------------------------------------------------------ counting: the bet spread and the long run
-	// How much to bet at each true count, in units: [true count at or above, units]. Below the first rung: 1 unit.
-	// A 1–8 spread for double deck, 1–12 for a shoe: the ramps most counting courses teach.
-	const spreadFor = (decks) => (decks <= 2 ? [[1, 1], [2, 2], [3, 4], [4, 8]] : [[1, 1], [2, 2], [3, 4], [4, 8], [5, 12]]);
-	function betUnits(tc, decks) {
-		let u = 1;
-		for (const [at, n] of spreadFor(decks)) if (tc >= at) u = n;
-		return u;
-	}
-	const rungs = (decks) => [1].concat(spreadFor(decks).map((r) => r[1]).filter((n) => n > 1));
+	// (the bet spread, with no page code: core/counting.js)
 	const money = (units) => {
 		const d = units * S.unit;
 		const abs = Math.abs(d);
 		const txt = abs >= 1000 ? abs.toLocaleString('en-US', { maximumFractionDigits: 0 }) : abs % 1 ? abs.toFixed(2) : String(abs);
 		return (d < 0 ? '−' : '') + '$' + txt;
 	};
-	const signedMoney = (units) => (units > 0 ? '+' : '') + money(units);
+	const signedMoney = (units) => ltr((units > 0 ? '+' : '') + money(units));
 
-	/**
-	 * The house edge for the current rules, playing perfect basic strategy from a full shoe: the average
-	 * result of a hand, in bets. Worked out from the same numbers as the chart.
-	 */
-	function houseEdge() {
-		const R = S.rules;
-		const n = R.decks * 52;
-		const count = (v) => (v === 9 ? 16 : 4) * R.decks; // cards of each value in the shoe
-		let total = 0;
-		for (let u = 0; u < 10; u++) {
-			const pUp = count(u) / n;
-			const bar = u === 0 ? 9 : u === 9 ? 0 : -1; // the hole card that makes a dealer blackjack
-			const pBJ = bar < 0 ? 0 : count(bar) / (n - 1);
-			const ui = u === 0 ? 9 : u - 1;
-			let ev = 0;
-			for (let a = 0; a < 10; a++)
-				for (let b = a; b < 10; b++) {
-					const ca = count(a) - (a === u ? 1 : 0);
-					const cb = count(b) - (b === u ? 1 : 0) - (a === b ? 1 : 0);
-					const p = (a === b ? ca * cb / 2 : ca * cb) / (((n - 1) * (n - 2)) / 2);
-					if ((a === 0 && b === 9)) {
-						ev += p * 1.5 * (1 - pBJ); // blackjack: paid 3:2 unless the dealer has one too (push)
-						continue;
-					}
-					const kind = a === b ? 'pair' : a === 0 ? 'soft' : 'hard';
-					const key = kind === 'pair' ? PAIRS[a === 0 ? 9 : a === 9 ? 8 : a - 1] : kind === 'soft' ? 12 + b : a + b + 2;
-					const d = decide(kind, key, ui);
-					ev += p * (d.ev[d.best] * (1 - pBJ) - pBJ);
-				}
-			total += pUp * ev;
-		}
-		return total;
-	}
-	/** How often each true count comes up at the start of a round, from dealing out many shoes. */
-	function trueCountFreq(decks, players) {
-		const freq = {};
-		const perRound = 2.8 + 2.7 * players; // cards a round uses, on average
-		let rounds = 0;
-		for (let shoe = 0; shoe < 1500; shoe++) {
-			const cards = shuffle(newDecks(decks));
-			const cut = Math.floor(cards.length * 0.75);
-			let pos = 0;
-			let rc = 0;
-			while (pos < cut) {
-				const tc = Math.floor(rc / Math.max(0.5, Math.round(((cards.length - pos) / 52) * 2) / 2));
-				freq[tc] = (freq[tc] || 0) + 1;
-				rounds++;
-				const take = Math.max(3, Math.round(perRound + (Math.random() - 0.5) * 3));
-				for (let i = 0; i < take && pos < cards.length; i++) rc += SYSTEMS.hilo.tags[val(cards[pos++])];
-			}
-		}
-		for (const k in freq) freq[k] /= rounds;
-		return freq;
-	}
-	const EDGE_PER_TC = 0.005; // rule of thumb: each true count point is worth about half a percent to the player
-	const edgeAt = (base, tc) => base + EDGE_PER_TC * tc;
+	/** The house edge for the current rules, playing perfect basic strategy from a full shoe (core/strategy.js) */
+	const houseEdge = () => houseEdgeFor(window.BJ_EV, S.rules);
+	// (how often each true count comes up, EDGE_PER_TC and edgeAt: core/counting.js)
 
 	// ------------------------------------------------------------------ counting: full table and bankroll
 	/**
@@ -1463,7 +1274,7 @@ useLanguage(lang);
 			const live = [];
 			if (md === 'study') {
 				live.push(h('div', { class: 'chip' }, [h('small', { text: t('running') }), h('b', { text: signed(rc) })]));
-				if (balanced(y)) live.push(h('div', { class: 'chip' }, [h('small', { text: t('true') }), h('b', { text: (trueNow() >= 0 ? '+' : '−') + Math.abs(trueNow()).toFixed(1) })]));
+				if (balanced(y)) live.push(h('div', { class: 'chip' }, [h('small', { text: t('true') }), h('b', { text: ltr((trueNow() >= 0 ? '+' : '−') + Math.abs(trueNow()).toFixed(1)) })]));
 			}
 			if (cash) {
 				const diff = bank.now - bank.start;
@@ -1968,7 +1779,7 @@ useLanguage(lang);
 			const u = betUnits(Math.max(lo, 0), R.decks);
 			const edge = f ? e / f : edgeAt(base, Math.max(lo, 0));
 			const label = lo === -Infinity ? t('tc_or_less', { tc: '0' }) : hi === Infinity ? t('tc_or_more', { tc: signed(lo) }) : lo === hi ? signed(lo) : t('tc_to', { lo: signed(lo), hi: signed(hi) });
-			tbl.append(h('tr', {}, [h('td', { text: label }), h('td', { class: 'ix', html: `${t('n_units', { n: u })} <small>${money(u)}</small>` }), h('td', { class: 'ix ' + (edge > 0 ? 'plus' : 'minus'), text: (edge >= 0 ? '+' : '−') + Math.abs(edge * 100).toFixed(1) + '%' }), h('td', { class: 'ix', text: Math.round(f * 100) + '%' })]));
+			tbl.append(h('tr', {}, [h('td', { text: label }), h('td', { class: 'ix', html: `${t('n_units', { n: u })} <small>${money(u)}</small>` }), h('td', { class: 'ix ' + (edge > 0 ? 'plus' : 'minus'), text: ltr((edge >= 0 ? '+' : '−') + Math.abs(edge * 100).toFixed(1) + '%') }), h('td', { class: 'ix', text: Math.round(f * 100) + '%' })]));
 		}
 		felt.append(tbl);
 		felt.append(
@@ -2016,13 +1827,12 @@ useLanguage(lang);
 		DRILLS[S.skill].forEach((d) => {
 			const p = progressOf(d.id);
 			list.append(
-				h('button', { class: 'item', type: 'button', 'aria-pressed': String(d.id === section()), title: p.title, onclick: () => setSection(d.id) }, [
+				h('button', { class: 'rg', type: 'button', 'aria-pressed': String(d.id === section()), title: p.title, onclick: () => setSection(d.id) }, [
 					h('span', { text: d.label }),
 					h('em', { class: p.done ? 'done' : '', text: p.text }),
 				])
 			);
 		});
-		$('railPath').textContent = t(S.skill === 'strategy' ? 'path_strategy' : 'path_counting');
 		setSeg('skillSeg', S.skill);
 		// phones: the drills are one scrolling row, so bring the open one into view
 		const open = list.querySelector('[aria-pressed="true"]');
@@ -2094,45 +1904,36 @@ useLanguage(lang);
 		}
 		$('best').innerHTML = text;
 	}
+	// Which drill's rows there are (a row only another drill has isn't there), and in which modes each applies (a row
+	// that doesn't apply in this mode is greyed out, not taken away, so nothing moves as the mode changes)
+	const ROWS = {
+		groupField: { drill: (c, sec) => c && sec === 'running', on: (m) => m !== 'study' },
+		speedField: { drill: (c, sec) => c && sec === 'running', on: (m) => m === 'practice' },
+		lenField: { drill: (c, sec) => c && sec === 'running', on: (m) => m === 'practice' },
+		levelField: { drill: (c, sec) => c && sec === 'true', on: (m) => m !== 'study' },
+		othersField: { drill: (c, sec) => c && (sec === 'table' || sec === 'bankroll') },
+		dealField: { drill: (c, sec) => c && (sec === 'table' || sec === 'bankroll'), on: (m) => m !== 'study' },
+		indexField: { drill: (c, sec) => c && (sec === 'table' || sec === 'bankroll') && S.system === 'hilo' },
+		unitField: { drill: (c, sec) => c && sec === 'bankroll' },
+		bankField: { drill: (c, sec) => c && sec === 'bankroll' },
+		peekField: { drill: (c) => !c, on: (m) => m === 'practice' },
+		decksField: { drill: (c, sec) => !c || (sec !== 'values' && sec !== 'running') },
+		h17Field: { drill: (c, sec) => !c || (sec !== 'values' && sec !== 'running') },
+		dasField: { drill: (c, sec) => !c || (sec !== 'values' && sec !== 'running') },
+		surField: { drill: (c, sec) => !c || (sec !== 'values' && sec !== 'running') },
+	};
 	function fillPanel() {
 		const sec = section();
 		const counting = S.skill === 'counting';
 		setSeg('modeSeg', mode());
-		$('modeHint').textContent = t('hint.' + (counting ? sec : 'strategy') + '.' + mode());
 		$('systemBox').hidden = !counting;
 		$('systemSel').value = S.system;
-		const y = sys();
-		$('systemHint').textContent = t('system_note.' + (SYSTEMS[S.system] ? S.system : 'hilo')) + (y.start ? ' ' + t('shoe_starts', { n: S.rules.decks, count: signed(y.start(S.rules.decks)) }) : '');
-		const show = {
-			groupField: counting && sec === 'running' && mode() !== 'study',
-			speedField: counting && sec === 'running' && mode() === 'practice',
-			lenField: counting && sec === 'running' && mode() === 'practice',
-			levelField: counting && sec === 'true' && mode() !== 'study',
-			othersField: counting && (sec === 'table' || sec === 'bankroll'),
-			dealField: counting && (sec === 'table' || sec === 'bankroll') && mode() !== 'study',
-			indexField: counting && (sec === 'table' || sec === 'bankroll') && S.system === 'hilo',
-			unitField: counting && sec === 'bankroll',
-			bankField: counting && sec === 'bankroll',
-			peekField: !counting && mode() === 'practice',
-		};
-		let any = false;
-		for (const id in show) {
-			$(id).hidden = !show[id];
-			any = any || show[id];
+		for (const [id, r] of Object.entries(ROWS)) {
+			$(id).hidden = !r.drill(counting, sec);
+			const off = !!r.on && !r.on(mode());
+			$(id).classList.toggle('is-off', off);
+			$(id).querySelectorAll('.seg button').forEach((b) => (b.disabled = off));
 		}
-		$('drillBox').hidden = !any;
-		$('drillTitle').textContent = any ? DRILLS[S.skill].find((d) => d.id === sec).label : '';
-		$('drillHint').textContent =
-			!counting
-				? t('hint_peek')
-				: sec === 'true' && show.levelField
-				? t('hint_level')
-				: sec === 'table'
-				? t('hint_table')
-				: sec === 'bankroll'
-				? t('hint_bankroll', { top: rungs(S.rules.decks).slice(-1)[0] })
-				: '';
-		$('drillHint').hidden = !$('drillHint').textContent;
 		setSeg('groupSeg', S.group);
 		setSeg('speedSeg', S.speed);
 		setSeg('lenSeg', S.len);
@@ -2143,14 +1944,40 @@ useLanguage(lang);
 		setSeg('unitSeg', S.unit);
 		setSeg('bankSeg', S.bank);
 		setSeg('peekSeg', S.peekChart ? 1 : 0);
-		$('rulesBox').hidden = counting && (sec === 'values' || sec === 'running');
 		setSeg('decksSeg', S.rules.decks);
 		setSeg('h17Seg', S.rules.h17 ? 1 : 0);
 		setSeg('dasSeg', S.rules.das ? 1 : 0);
 		setSeg('surSeg', S.rules.surrender ? 1 : 0);
-		$('rulesHint').textContent = t(!counting ? 'rules_strategy' : sec === 'true' ? 'rules_true' : sec === 'index' ? 'rules_index' : sec === 'bankroll' ? 'rules_bankroll' : 'rules_table');
-		$('keysHint').innerHTML = !counting || sec === 'index' || sec === 'bankroll' ? t('keys.plays') : sec === 'values' ? t('keys.values') : sec === 'table' ? t('keys.plays') + '. ' + t('keys.number') : t('keys.number');
 		showBest();
+		if (ui) {
+			ui.refresh();
+			ui.statsOff(mode() === 'study');
+		}
+	}
+	// What the "i" beside a row says (the words that used to stand under it)
+	function help(what) {
+		const sec = section();
+		const counting = S.skill === 'counting';
+		if (what === 'mode') return ['study', 'practice', 'test'].map((m) => [t('shell.mode_' + m), t('hint.' + (counting ? sec : 'strategy') + '.' + m), mode() === m]);
+		if (what === 'rail') return t(S.skill === 'strategy' ? 'path_strategy' : 'path_counting');
+		if (what === 'system') {
+			const y = sys();
+			return t('system_note.' + (SYSTEMS[S.system] ? S.system : 'hilo')) + (y.start ? ' ' + t('shoe_starts', { n: S.rules.decks, count: signed(y.start(S.rules.decks)) }) : '');
+		}
+		if (what === 'level') return t('hint_level');
+		if (what === 'peek') return t('hint_peek');
+		if (what === 'table') return sec === 'bankroll' ? '' : t('hint_table');
+		if (what === 'bankroll') return t('hint_bankroll', { top: rungs(S.rules.decks).slice(-1)[0] });
+		if (what === 'rules') return t(!counting ? 'rules_strategy' : sec === 'true' ? 'rules_true' : sec === 'index' ? 'rules_index' : sec === 'bankroll' ? 'rules_bankroll' : 'rules_table');
+		return '';
+	}
+	// The Keys window: the keys for the drill on screen
+	function keys() {
+		const sec = section();
+		if (S.skill !== 'counting' || sec === 'index' || sec === 'bankroll') return [t('keys.plays')];
+		if (sec === 'values') return [t('keys.values')];
+		if (sec === 'table') return [t('keys.plays'), t('keys.number')];
+		return [t('keys.number')];
 	}
 
 	function start() {
@@ -2158,7 +1985,7 @@ useLanguage(lang);
 		advance = null;
 		closeNumber();
 		setActions([]);
-		session.right = session.total = session.streak = 0;
+		session.right = session.total = session.streak = session.longest = 0;
 		session.t0 = 0;
 		session.frozen = null;
 		showStats();
@@ -2171,6 +1998,7 @@ useLanguage(lang);
 	function setMode(m) {
 		S.mode[S.skill] = m;
 		saveSettings();
+		if (ui) ui.sound.play('mode');
 		start();
 	}
 	function setSection(id) {
@@ -2217,7 +2045,7 @@ useLanguage(lang);
 		if (b) numberKey(b.dataset.k);
 	});
 
-	// settings sheet (phones), clean view, intro
+	// settings sheet (phones), clean view, How it works
 	$('settingsBtn').addEventListener('click', () => document.body.classList.toggle('sheet-open'));
 	$('closeSheet').addEventListener('click', () => document.body.classList.remove('sheet-open'));
 	const setClean = (on) => document.body.classList.toggle('clean', on);
@@ -2226,14 +2054,12 @@ useLanguage(lang);
 		setClean(true);
 	});
 	$('cleanExit').addEventListener('click', () => setClean(false));
-	const intro = (on) => {
+	const how = (on) => {
 		$('intro').hidden = !on;
-		if (on) $('introGo').focus();
-		else saved.set('seenIntro', true);
+		if (on) $('introClose').focus();
 	};
-	$('howBtn').addEventListener('click', () => intro(true));
-	$('introGo').addEventListener('click', () => intro(false));
-	$('intro').addEventListener('click', (e) => e.target === $('intro') && intro(false));
+	$('howBtn').addEventListener('click', () => how(true));
+	$('intro').addEventListener('click', (e) => (e.target === $('intro') || e.target.closest('.card-x')) && how(false));
 
 	document.addEventListener('keydown', (e) => {
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -2242,13 +2068,16 @@ useLanguage(lang);
 		if (!$('intro').hidden) {
 			if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
 				e.preventDefault();
-				intro(false);
+				how(false);
 			}
 			return;
 		}
+		// the shell first: an "i" or a window open closes on Esc; ? is the Keys window, M the sound
+		if (ui.key(e)) return;
+		// then Esc one step at a time: a phone's settings sheet, then clean view
 		if (e.key === 'Escape') {
-			document.body.classList.remove('sheet-open');
-			setClean(false);
+			if (document.body.classList.contains('sheet-open')) document.body.classList.remove('sheet-open');
+			else setClean(false);
 			return;
 		}
 		if (numberCb) {
@@ -2270,6 +2099,7 @@ useLanguage(lang);
 		}
 	});
 
+	ui = startShell({ lang, store: saved, sound: 'glass-quick', help, keys, toast });
 	if (!window.BJ_EV) {
 		prompt({ eyebrow: t('error'), name: t('data_fail'), meta: t('reload') });
 		return;
@@ -2277,7 +2107,18 @@ useLanguage(lang);
 	if (!DRILLS[S.skill]) S.skill = 'strategy';
 	for (const k in DRILLS) if (!DRILLS[k].some((d) => d.id === S.section[k])) S.section[k] = DRILLS[k][0].id;
 	start();
-	if (!saved.get('seenIntro', false)) intro(true);
+	// a first visit opens on the three modes (the strategy chart's), once
+	if (!saved.get('seenIntro', false)) {
+		saved.set('seenIntro', true);
+		ui.start({
+			name: SiteLanguage.bootText('tool_name') || 'Blackjack Trainer',
+			lines: () => ({ study: t('hint.strategy.study'), practice: t('hint.strategy.practice'), test: t('hint.strategy.test') }),
+			pick: (m) => {
+				S.skill = 'strategy';
+				setMode(m);
+			},
+		});
+	}
 	// another language starts the drill again, as changing any other setting does
 	lang.onChange(start);
 

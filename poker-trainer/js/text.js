@@ -1,3 +1,4 @@
+// @ts-check
 // Every word the Poker Trainer shows, in English. Other languages would be ../lang/<code>.json, listed in the page's
 // SiteLanguage.start (/js/language.js picks the language and looks words up, as in every tool). Card ranks (A, K, 10)
 // and the seat abbreviations on the table (UTG, BTN) are poker's own notation and stay as they are.
@@ -20,9 +21,6 @@ export const EN = {
 	stat_streak: 'Streak',
 	done: 'Done',
 	mode: 'Mode',
-	mode_study: 'Study',
-	mode_practice: 'Practice',
-	mode_test: 'Test',
 	seat: 'Seat',
 	seat_all: 'All',
 	restart: 'Restart',
@@ -33,7 +31,6 @@ export const EN = {
 	intro_ranks: '<b>Hand ranks</b> and <b>Who wins?</b> Read your best five cards, and know who takes the pot when two hands are close.',
 	intro_preflop: '<b>Starting hands.</b> Which two cards are worth playing from each seat. Folding the rest is the simplest big improvement a beginner can make.',
 	intro_draws: '<b>Count your outs</b>, <b>The odds</b> and <b>Call or fold?</b> Count the cards that complete your hand, turn that into a percentage, and compare it with the price of the call.',
-	intro_2: 'Each drill has three modes: <b>Study</b> shows you the answers, <b>Practice</b> quizzes you and brings your misses back, and <b>Test</b> is a timed run. Score 90% on a test and the drill gets a tick. Your progress stays in this browser.',
 	start: 'Start',
 
 	/* ---------- the drills ---------- */
@@ -49,7 +46,7 @@ export const EN = {
 	up_next: 'next',
 	best_test: 'Best test: <b>{score}/{total}</b> in {time}',
 	no_test: 'No test score yet',
-	'mode_hint.study': 'Read it through, then switch to Practice.',
+	'mode_hint.study': 'Read it through, then switch to Learn.',
 	'mode_hint.practice': 'No clock. A question you miss comes back a few questions later, then once more.',
 	mode_hint_test: '{n} questions against the clock. {pass} right is a pass.',
 	seat_hint_all: 'Seats are named by how far they sit from the dealer’s button. UTG (“under the gun”) acts first; the button acts last.',
@@ -86,7 +83,7 @@ export const EN = {
 	new_best: 'a new best',
 	mark_next: 'That’s the mark. Next drill: <b>{drill}</b>.',
 	mark_last: 'That’s the mark, and the last drill. Come back now and then: the tests are worth repeating.',
-	missed_below: 'The ones you missed are listed below. Run them through Practice, then try again.',
+	missed_below: 'The ones you missed are listed below. Practise them, then try again.',
 	score: 'Score',
 	time: 'Time',
 	nothing_missed: 'Nothing missed.',

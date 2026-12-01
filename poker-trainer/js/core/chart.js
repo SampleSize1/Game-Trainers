@@ -1,3 +1,4 @@
+// @ts-check
 /* The starting-hand chart: which hands to raise when everyone before you has folded, by seat,
  * at a six-player table. No page code.
  *

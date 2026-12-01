@@ -17,7 +17,7 @@ Six drills, in the order a beginner needs them. Each has **Study** (shows the an
 5. **The odds**: the two percentages a call comes down to. How often you'll hit (the rule of 2 and 4) and how often you need to (the call as a share of the pot)
 6. **Call or fold?**: a draw, a pot and a bet. Put the two numbers together
 
-Progress and best scores stay in your browser: no account, nothing is sent anywhere. There are no bets and no money in it, and it is a study tool: nothing in it is for use during a real hand.
+In English, German, Spanish, French, Italian, Dutch, Portuguese, Polish, Russian, Ukrainian, Japanese, Korean, Chinese (simplified and traditional), Turkish, Vietnamese, Indonesian and Swedish. Progress and best scores stay in your browser: no account, nothing is sent anywhere. There are no bets and no money in it, and it is a study tool: nothing in it is for use during a real hand.
 
 ## Files
 
@@ -25,7 +25,8 @@ This tool is one folder of [Game Trainers](../README.md). To run it on your comp
 
 | File | What it is |
 | --- | --- |
-| `index.html` | The page: markup and styles |
+| `index.html` | The page's markup |
+| `style.css` | Its look (after `../shell/shell.css`, the look every tool on samplesize1.com shares) |
 | `js/app.js` | The page's behaviour: what each drill shows, the buttons, the scoring |
 | `js/core/cards.js` | Cards and the hand evaluator: how strong the best five of seven cards are, and why one hand beats another |
 | `js/core/chart.js` | The starting-hand chart and the rule each hand falls under |

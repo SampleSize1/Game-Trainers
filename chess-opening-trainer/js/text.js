@@ -1,3 +1,4 @@
+// @ts-check
 // Every word the Chess Opening Trainer shows, in English. Other languages would be ../lang/<code>.json, listed in the
 // page's SiteLanguage.start (/js/language.js picks the language and looks words up, as in every tool). The opening
 // names and their groups are data (data/book.js, data/openings.js: Lichess's names), not words of the page; moves are

@@ -39,11 +39,15 @@ This tool is one folder of [Game Trainers](../README.md). To run it on your comp
 
 | File | What it is |
 | --- | --- |
-| `index.html` | The page: markup and styles |
-| `app.js` | The app: the drills, the table game, scoring |
-| `data.js` | The expected value of every play for each set of rules; the charts are read off these numbers |
-| `text.js` | Every word the page shows (English) |
-| `lang/<code>.json` | The same words in 17 other languages |
+| `index.html` | The page's markup |
+| `style.css` | Its look (after `../shell/shell.css`, the look every tool on samplesize1.com shares) |
+| `js/app.js` | The page's behaviour: the drills, the table game, scoring |
+| `js/core/cards.js` | The cards: totals, soft hands, shuffling |
+| `js/core/strategy.js` | Basic strategy, read off the expected values, and the house edge |
+| `js/core/counting.js` | The counting systems, the Illustrious 18 and Fab 4, the bet spread |
+| `data/ev.js` | The expected value of every play for each set of rules; the charts are read off these numbers |
+| `js/text.js` | Every word the page shows (English) |
+| `lang/<code>.json` | The same words in 25 other languages |
 
 ## Where the strategy comes from
 

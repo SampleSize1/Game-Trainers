@@ -1,3 +1,4 @@
+// @ts-check
 /* Languages for the tools on samplesize1.com: one way to pick a language, look up text in it and switch it,
  * shared by every tool that has more than English. (Everything stays in the visitor's browser.)
  *
@@ -25,8 +26,10 @@
  *   ], prefix: 'capitals' });                                            // (optional) 'capitals.key' wins over 'key'
  *   lang.t('key', { name: … })   lang.list('key')   lang.join(['A', 'B'])   lang.file(0).names   lang.onChange(() => redraw())
  *
- * How a language is picked: a ?lang= link, then the one picked in this tool before, then the one picked last in any
- * tool, then the browser's languages, then English. Picking one in the menu saves it for this tool and for the site.
+ * How a language is picked: a ?lang= link, then the newest language picked anywhere on the site (here, in another
+ * tool or on the site's own pages) that this page has, then the browser's languages, then English. Picking one in the
+ * menu saves it for the whole site, newest first ("ss1.site.langs"; the site's pages read the same list, in
+ * src/layouts/Layout.astro), and puts it in the page's address (?lang=de), so the address shared opens in it.
  *
  * Text: each layer's English is a table of key -> text. A text can have {name}s to fill in, and a text that depends on
  * a number is { one: '…', other: '…' } (or the forms the language has: zero, two, few, many), picked by n with
@@ -88,10 +91,16 @@
 	// is shown in English, because a names-only language has the rest of the page in English.
 	var OWN = {
 		en: { lang_title: 'Language', lang_note: '', lang_load_fail: 'That language didn’t load. Check your connection and try again.', names_note: 'Names are in {lang}. The rest of the page stays in English.', credits: 'Credits' },
+		ar: { lang_title: 'اللغة', lang_load_fail: 'لم تُحمَّل هذه اللغة. تحقّق من اتصالك وحاول مرة أخرى.', credits: 'المصادر' },
+		bn: { lang_title: 'ভাষা', lang_load_fail: 'ভাষাটি লোড হয়নি। আপনার সংযোগ দেখে আবার চেষ্টা করুন।', credits: 'কৃতজ্ঞতা' },
 		de: { lang_title: 'Sprache', lang_load_fail: 'Diese Sprache wurde nicht geladen. Prüfe deine Verbindung und versuche es noch einmal.', credits: 'Quellen' },
 		es: { lang_title: 'Idioma', lang_load_fail: 'Ese idioma no se cargó. Revisa tu conexión e inténtalo de nuevo.', credits: 'Créditos' },
+		fa: { lang_title: 'زبان', lang_load_fail: 'این زبان بارگذاری نشد. اتصال خود را بررسی کنید و دوباره امتحان کنید.', credits: 'منابع' },
+		el: { lang_title: 'Γλώσσα', lang_load_fail: 'Αυτή η γλώσσα δεν φορτώθηκε. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.', credits: 'Πηγές' },
 		fr: { lang_title: 'Langue', lang_load_fail: 'Cette langue ne s’est pas chargée. Vérifiez votre connexion et réessayez.', credits: 'Crédits' },
+		he: { lang_title: 'שפה', lang_load_fail: 'השפה לא נטענה. בדקו את החיבור ונסו שוב.', credits: 'קרדיטים' },
 		hi: { lang_title: 'भाषा', lang_load_fail: 'यह भाषा लोड नहीं हुई। अपना कनेक्शन जाँचें और फिर से कोशिश करें।', credits: 'श्रेय' },
+		hu: { lang_title: 'Nyelv', lang_load_fail: 'Ez a nyelv nem töltődött be. Ellenőrizd a kapcsolatot, és próbáld újra.', credits: 'Források' },
 		id: { lang_title: 'Bahasa', lang_load_fail: 'Bahasa ini gagal dimuat. Periksa koneksimu lalu coba lagi.', credits: 'Kredit' },
 		it: { lang_title: 'Lingua', lang_load_fail: 'Questa lingua non si è caricata. Controlla la connessione e riprova.', credits: 'Crediti' },
 		ja: { lang_title: '言語', lang_load_fail: 'この言語を読み込めませんでした。接続を確認して、もう一度お試しください。', credits: 'クレジット' },
@@ -100,8 +109,10 @@
 		pl: { lang_title: 'Język', lang_load_fail: 'Ten język się nie wczytał. Sprawdź połączenie i spróbuj ponownie.', credits: 'Źródła' },
 		pt: { lang_title: 'Idioma', lang_load_fail: 'Esse idioma não carregou. Verifique sua conexão e tente de novo.', credits: 'Créditos' },
 		ru: { lang_title: 'Язык', lang_load_fail: 'Этот язык не загрузился. Проверьте подключение и попробуйте ещё раз.', credits: 'Источники' },
+		sv: { lang_title: 'Språk', lang_load_fail: 'Språket laddades inte. Kontrollera anslutningen och försök igen.', credits: 'Källor' },
 		tr: { lang_title: 'Dil', lang_load_fail: 'Bu dil yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.', credits: 'Kaynaklar' },
 		uk: { lang_title: 'Мова', lang_load_fail: 'Цю мову не вдалося завантажити. Перевірте з’єднання й спробуйте ще раз.', credits: 'Джерела' },
+		ur: { lang_title: 'زبان', lang_load_fail: 'یہ زبان لوڈ نہیں ہوئی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔', credits: 'حوالہ جات' },
 		vi: { lang_title: 'Ngôn ngữ', lang_load_fail: 'Không tải được ngôn ngữ này. Hãy kiểm tra kết nối và thử lại.', credits: 'Ghi công' },
 		zh: { lang_title: '语言', lang_load_fail: '该语言未能加载。请检查网络连接后重试。', credits: '致谢' },
 		zht: { lang_title: '語言', lang_load_fail: '此語言無法載入。請檢查網路連線後再試一次。', credits: '致謝' },
@@ -121,7 +132,13 @@
 		'details.site-credits>summary::before{content:"";width:.4em;height:.4em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}' +
 		'details.site-credits[open]>summary::before{transform:rotate(45deg)}' +
 		'details.site-credits>summary:hover,details.site-credits>summary:focus-visible{color:var(--fg);outline:none}' +
-		'details.site-credits[open]>.credit{margin-top:6px}';
+		'details.site-credits[open]>.credit{margin-top:6px}' +
+		// Arabic script joins its letters, which letter spacing breaks apart (every tool's small labels are spaced; Hebrew
+		// isn't spaced out either), and
+		// no monospace font draws it (or Hebrew) well: their letters come from the system's sans-serif, while Latin
+		// letters and digits keep the tool's monospace font
+		':is(html[lang=ar],html[lang=fa],html[lang=ur],html[lang=he],html[lang=bn],html[lang=hi]) *{letter-spacing:0!important}' +
+		':is(html[lang=ar],html[lang=fa],html[lang=ur],html[lang=he]){--f-mono:"IBM Plex Mono",system-ui,sans-serif}';
 	function addStyle() {
 		var d = w.document;
 		if (!d || !d.head || d.getElementById('lang-style')) return;
@@ -208,16 +225,31 @@
 		var s = storage();
 		if (s) try { s.setItem(key, JSON.stringify(value)); } catch (e) { /* storage full or blocked */ }
 	}
-	// saved like /js/progress.js saves a tool's things: "ss1.<tool>.lang", and the last pick anywhere as "ss1.site.lang"
-	var SITE_KEY = 'ss1.site.lang';
+	// saved like /js/progress.js saves a tool's things: every pick on the site, newest first, as "ss1.site.langs" (and
+	// the newest alone as "ss1.site.lang"). Before that list, each tool kept its own ("ss1.<tool>.lang"): still read,
+	// after the list, so an older pick isn't lost.
+	var SITE_KEY = 'ss1.site.lang', LIST_KEY = 'ss1.site.langs';
 	var toolKey = function (tool) { return 'ss1.' + tool + '.lang'; };
+	function picks() {
+		var list = readSaved(LIST_KEY);
+		if (Array.isArray(list)) return list;
+		var one = readSaved(SITE_KEY);
+		return one ? [one] : [];
+	}
+	function remember(code) {
+		var list = [code].concat(picks().filter(function (c) { return c !== code; })).slice(0, 8);
+		save(LIST_KEY, list);
+		save(SITE_KEY, code);
+	}
 
 	function choose(cfg) {
 		var offered = cfg.langs, pick = null, i;
 		try { pick = match(new URLSearchParams(w.location.search).get('lang'), offered); } catch (e) { /* no query string */ }
-		var saved = [toolKey(cfg.tool), SITE_KEY].concat(cfg.legacy || []);
-		for (i = 0; i < saved.length && !pick; i++) pick = match(readSaved(saved[i]), offered);
-		var nav = w.navigator || {}, prefs = nav.languages && nav.languages.length ? nav.languages : [nav.language];
+		var saved = picks();
+		for (i = 0; i < saved.length && !pick; i++) pick = match(saved[i], offered);
+		var older = [toolKey(cfg.tool)].concat(cfg.legacy || []);
+		for (i = 0; i < older.length && !pick; i++) pick = match(readSaved(older[i]), offered);
+		var nav = /** @type {any} */ (w.navigator || {}), prefs = nav.languages && nav.languages.length ? nav.languages : [nav.language];
 		for (i = 0; i < prefs.length && !pick; i++) pick = match(prefs[i], offered);
 		return pick || 'en';
 	}
@@ -227,8 +259,19 @@
 	var api = { LANGUAGES: LANGUAGES, WORDS: OWN, info: info, match: match, code: 'en' };
 
 	var translated = function (code) { return config.namesOnly.indexOf(code) < 0; };
+	// A language written right to left gets each filled-in value isolated (U+2068 … U+2069), so a value written the
+	// other way keeps its own order inside the sentence: "1...d5", "+0.3", "$40" don't come out as "d5...1", "0.3+"
+	// (and values joined by a slash, colon or dash, "{score}/{total}", are isolated left to right as one run, so
+	// they keep their order: "0/44", not "44/0")
+	var isolate = false;
+	var RUN = /\{\w+\}(?:[\/:\u2013-]\{\w+\})+/g;
 	var fill = function (s, vars) {
-		return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in vars ? vars[k] : m; }) : String(s);
+		if (vars && isolate) s = String(s).replace(RUN, function (m) { return '\u2066' + m + '\u2069'; });
+		return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) {
+			if (!(k in vars)) return m;
+			var v = vars[k];
+			return isolate && v !== '' && v != null ? '\u2068' + v + '\u2069' : v;
+		}) : String(s);
 	};
 	// <html lang dir>: the interface's language (English while only the names are translated)
 	function markPage(code) {
@@ -236,8 +279,52 @@
 		if (!root) return;
 		var l = info(translated(code) ? code : 'en');
 		root.lang = l.tag;
+		isolate = !!l.rtl;
 		if (l.rtl) root.dir = 'rtl';
 		else root.removeAttribute('dir');
+		// Korean breaks lines only at its spaces, as Korean text does (the browser would break inside its words)
+		root.style.wordBreak = /^ko/.test(l.tag) ? 'keep-all' : '';
+	}
+
+	/* ---------------- for search engines ---------------- */
+	// Each language of a tool has its own address (?lang=de: the sitemap lists them, each with the others as
+	// alternates), so the page says which address it is (its canonical link, from the address itself: a visitor whose
+	// saved choice opens the plain address in German is still on the English address) and, in another language, its
+	// description in that language (the site's own words for each tool, /tools/meta.json, written when the site is
+	// built; a tool or language it lacks keeps the English). The page's own HTML has no canonical link for this, as
+	// search engines are told not to trust one a script changes.
+	var SITE = 'https://samplesize1.com';
+	function linkPage() {
+		var d = w.document;
+		if (!d || !d.head || !w.location) return;
+		var own = null;
+		try { own = new URL(w.location.href).searchParams.get('lang'); } catch (e) { /* an odd address */ }
+		own = own && config.langs.indexOf(own) >= 0 && own !== 'en' && translated(own) ? own : null;
+		var link = d.head.querySelector('link[rel="canonical"]');
+		if (!link) {
+			link = d.createElement('link');
+			link.rel = 'canonical';
+			d.head.appendChild(link);
+		}
+		link.href = SITE + w.location.pathname + (own ? '?lang=' + own : '');
+	}
+	var metaFile = null;
+	function describePage(code) {
+		var d = w.document;
+		if (!d || !w.fetch || !config.tool) return;
+		var meta = d.querySelector('meta[name="description"]'), og = d.querySelector('meta[property="og:description"]');
+		if (!meta) return;
+		if (!meta.hasAttribute('data-en')) meta.setAttribute('data-en', meta.content);
+		var put = function (text) {
+			meta.content = text;
+			if (og) og.content = text;
+		};
+		if (code === 'en' || !translated(code)) return put(meta.getAttribute('data-en'));
+		metaFile = metaFile || w.fetch('/tools/meta.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; });
+		metaFile.then(function (all) {
+			var own = all[config.tool] && all[config.tool][code];
+			if (own && api.code === code) put(own);
+		});
 	}
 
 	api.start = function (cfg) {
@@ -250,6 +337,8 @@
 		};
 		api.code = choose(config);
 		markPage(api.code);
+		linkPage();
+		describePage(api.code);
 		var d = w.document;
 		if (d && d.querySelectorAll) {
 			var els = d.querySelectorAll('[data-i18n-boot]');
@@ -432,9 +521,16 @@
 					return false;
 				}
 				use(code, data);
-				if (config.tool) save(toolKey(config.tool), code);
-				save(SITE_KEY, code);
+				remember(code);
+				// the address says the language, so a link copied from it opens in it
+				try {
+					var url = new URL(w.location.href);
+					url.searchParams.set('lang', code);
+					w.history.replaceState(w.history.state, '', url);
+				} catch (e) { /* no history (a test page) */ }
 				markPage(code);
+				linkPage();
+				describePage(code);
 				if (page()) { apply(); picker(); }
 				relabelCredits();
 				for (var i = 0; i < listeners.length; i++) listeners[i](lang);

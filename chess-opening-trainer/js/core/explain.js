@@ -1,3 +1,4 @@
+// @ts-check
 // Explaining a mistake in plain words, from the engine's lines. No page code.
 //
 // The engine gives two things for the position where the run stopped: the line it expects after the
@@ -114,7 +115,9 @@ export function moveFacts(fen, uci) {
 	// in danger: attacked, and either not defended or attacked by something cheaper
 	let attacked = false;
 	if (piece && piece.type !== 'k' && piece.type !== 'p') {
+		/** @type {string[]} */
 		const attackers = chess.attackers(from, other);
+		/** @type {string[]} */
 		const defenders = chess.attackers(from, side);
 		const cheapest = Math.min(...attackers.map((sq) => VALUE[chess.get(sq).type] || 99));
 		attacked = attackers.length > 0 && (defenders.length === 0 || cheapest < VALUE[piece.type]);

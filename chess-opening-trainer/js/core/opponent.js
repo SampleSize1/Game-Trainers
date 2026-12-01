@@ -1,3 +1,4 @@
+// @ts-check
 // The opponent: which move it plays. No page code.
 //
 // Three opponents, from the one who never slips to the one who slips often:
@@ -116,6 +117,7 @@ export function hangs(move) {
 	const worth = VALUE[move.promotion || move.piece];
 	if (move.captured && VALUE[move.captured] >= worth) return false; // a trade, not a gift
 	const after = new Chess(move.after);
+	/** @type {string[]} */
 	const attackers = after.attackers(move.to, after.turn());
 	if (!attackers.length) return false;
 	const cheapest = Math.min(...attackers.map((sq) => VALUE[after.get(sq).type]));

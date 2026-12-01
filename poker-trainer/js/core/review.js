@@ -1,3 +1,4 @@
+// @ts-check
 /* Bringing missed questions back during practice. No page code.
  *
  * A question you miss returns a few questions later, the same cards, so you have to recall the

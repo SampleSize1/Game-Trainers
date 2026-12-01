@@ -1,3 +1,4 @@
+// @ts-check
 // The opening book: which positions have a name, and which moves from them are known theory.
 // No page code. The data (data/book.js) is made by tools-src/chess-opening-trainer/build/make_book.mjs
 // from the Lichess opening names (CC0) and Stockfish's evaluation of every position in them.

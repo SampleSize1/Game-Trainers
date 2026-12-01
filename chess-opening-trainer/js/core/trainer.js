@@ -1,3 +1,4 @@
+// @ts-check
 // One opening run: the opponent's moves, the judging of yours, and when the run stops. No page code.
 //
 //   const trainer = createTrainer({ engine, book });
@@ -101,8 +102,8 @@ export function createTrainer({ engine, book, rng = Math.random }) {
 				thinking: null,
 			};
 			for (const uci of opening && opening.moves ? opening.moves.split(' ') : []) record(chess.move(split(uci)), 'setup');
-			run.turn = chess.turn() === color ? 'you' : 'opp';
-			if (run.turn === 'you') think();
+			/** @type {any} */ (run).turn = chess.turn() === color ? 'you' : 'opp';
+			if (/** @type {any} */ (run).turn === 'you') think();
 			else {
 				// what the position is worth to you before the opponent's first move, if the book knows
 				const entry = book.at(chess.fen());

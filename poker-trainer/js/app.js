@@ -1,6 +1,8 @@
+// @ts-check
 /* Poker Trainer
  *
- * Six drills in the order a beginner needs them, each with three modes (Study, Practice, Test):
+ * Six drills in the order a beginner needs them, each with three modes (Explore, Learn, Test; in the code and saved
+ * data still study, practice, test):
  *   Hand ranks, Who wins?         reading hand strength
  *   Starting hands                which two cards to raise from which seat
  *   Count your outs, The odds, Call or fold?   when chasing a draw is worth the price
@@ -9,7 +11,9 @@
  * js/core/ (the hand evaluator, the chart, the draw maths, the question makers); this file is the
  * page: what each drill shows, the buttons, the scoring. Settings, best scores and the starting
  * hands you miss are saved in the browser through /js/progress.js. Every word it shows is in
- * js/text.js, looked up through the site's language module (/js/language.js).
+ * js/text.js, looked up through the site's language module (/js/language.js). The screen around the table is the
+ * shell every tool shares (../shell/: the settings rows and their "i", Preferences, Keys, the first-visit card, the
+ * result of a test in the name's place, the sound).
  */
 import { EN, t, useLanguage, language } from './text.js';
 import { RANKS, RANK_LABELS, SUITS, suitName, categoryName, FIVE_CARD_COUNTS, FIVE_CARD_TOTAL, cards as parse } from './core/cards.js';
@@ -17,29 +21,16 @@ import { seat, seatName, raises, share, raisedFrom, rule, handName } from './cor
 import { DRAWS, BET_SIZES, OUT_COUNTS, hitChance, ruleOfThumb } from './core/draws.js';
 import { MAKERS, makeWinner, makeCall, buildTest, TEST_SIZE, PASS_MARK, passes } from './core/questions.js';
 import { createReview } from './core/review.js';
+import { h, layer as shellText, startShell } from '../../shell/shell.js';
 
-const lang = await SiteLanguage.open({ layers: [{ text: EN, files: new URL('../lang/', import.meta.url) }] });
+// its own words, then the shell's (the words every tool's screen says the same way: Preferences, Explore…)
+const lang = await SiteLanguage.open({ layers: [{ text: EN, files: new URL('../lang/', import.meta.url) }, shellText] });
 useLanguage(lang);
 
 const $ = (id) => document.getElementById(id);
 const saved = window.SiteProgress ? window.SiteProgress.tool('poker-trainer') : { get: (k, d) => d, set: () => {} };
 
 // ------------------------------------------------------------------ small helpers
-function h(tag, attrs, kids) {
-	const el = document.createElement(tag);
-	for (const k in attrs || {}) {
-		const v = attrs[k];
-		if (v == null || v === false) continue;
-		if (k === 'class') el.className = v;
-		else if (k === 'text') el.textContent = v;
-		else if (k === 'html') el.innerHTML = v;
-		else if (k === 'style') el.style.cssText = v;
-		else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
-		else el.setAttribute(k, v === true ? '' : v);
-	}
-	for (const kid of [].concat(kids || [])) if (kid) el.append(kid);
-	return el;
-}
 const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
 const SUIT_MARK = ['♣', '♦', '♥', '♠'];
@@ -85,13 +76,13 @@ function cardEl(c, cls) {
 	const svg = (k) => `<svg class="${k}" viewBox="0 0 24 24" aria-hidden="true"><use href="#suit-${SUITS[c & 3]}"/></svg>`;
 	const red = (c & 3) === 1 || (c & 3) === 2;
 	return h('div', {
-		class: 'card' + (red ? ' red' : '') + (cls ? ' ' + cls : ''),
+		class: 'pcard' + (red ? ' red' : '') + (cls ? ' ' + cls : ''),
 		role: 'img',
 		'aria-label': t('card_aria', { rank: RANK_LABELS[c >> 2], suit: suitName(c & 3) }),
 		html: `<span class="cr">${RANK_LABELS[c >> 2]}</span>${svg('cs')}${svg('cp')}`,
 	});
 }
-const slotEl = () => h('div', { class: 'card slot', role: 'img', 'aria-label': t('slot_aria') });
+const slotEl = () => h('div', { class: 'pcard slot', role: 'img', 'aria-label': t('slot_aria') });
 /** A labelled row of cards. lit: after the answer, the cards that count stay bright and the rest fade. */
 function group(label, cs, o = {}) {
 	const row = h('div', { class: 'cardrow' });
@@ -240,17 +231,19 @@ const VIEW = {
 /** A draw's outs, flush cards first, then by rank. */
 function sortOuts(q) {
 	const suit = q.draw.suit;
-	return q.outs.slice().sort((a, b) => ((b & 3) === suit) - ((a & 3) === suit) || (b >> 2) - (a >> 2) || (a & 3) - (b & 3));
+	return q.outs.slice().sort((a, b) => Number((b & 3) === suit) - Number((a & 3) === suit) || (b >> 2) - (a >> 2) || (a & 3) - (b & 3));
 }
 
 // ------------------------------------------------------------------ prompt, buttons, score
 let actions = [];
 let advance = null; // what Space does when no button claims it
 let run = 0; // goes up on every restart, so a pending step from the old run does nothing
-const session = { right: 0, total: 0, streak: 0, t0: 0, frozen: null };
+const session = { right: 0, total: 0, streak: 0, longest: 0, t0: 0, frozen: null };
+let ui = null; // the shell (../shell/shell.js): made at the end, once everything it asks about exists
 const peek = {}; // the question on screen and its answer, for the checks in tools-src/poker-trainer/verify/
 
 function prompt(p) {
+	if (ui) ui.clearResult();
 	const box = $('prompt');
 	box.classList.toggle('is-ok', p.state === 'ok');
 	box.classList.toggle('is-bad', p.state === 'bad');
@@ -262,7 +255,7 @@ function prompt(p) {
 	$('pTip').hidden = !p.tip;
 	$('pTip').innerHTML = p.tip || '';
 }
-const eyebrow = (extra) => drillOf(S.drill).label + ' · ' + t('mode_' + mode()) + (extra ? ' · ' + extra : '');
+const eyebrow = (extra) => drillOf(S.drill).label + ' · ' + t('shell.mode_' + mode()) + (extra ? ' · ' + extra : '');
 
 /** Buttons under the table. Each: { id, label, key, color, primary, wide, num, on }. */
 function setActions(list) {
@@ -292,13 +285,15 @@ function mark(right) {
 	if (right) {
 		session.right++;
 		session.streak++;
+		session.longest = Math.max(session.longest, session.streak);
 	} else session.streak = 0;
+	if (ui) ui.sound.play(right ? 'correct' : 'wrong', session.streak);
 	showStats();
 }
 const elapsed = () => (session.frozen != null ? session.frozen : session.t0 ? (Date.now() - session.t0) / 1000 : 0);
 function showStats() {
 	$('sAcc').textContent = session.total ? Math.round((100 * session.right) / session.total) + '%' : '–';
-	$('sStreak').textContent = session.streak;
+	$('sStreak').textContent = String(session.streak);
 	$('sTime').textContent = clock(elapsed());
 }
 setInterval(() => {
@@ -414,27 +409,21 @@ function test() {
 		peek.result = { score, total: qs.length, passed: ok };
 		const v = VIEW[S.drill];
 		const need = Math.ceil(PASS_MARK * qs.length);
-		prompt({
-			eyebrow: eyebrow(t('eyebrow_result')),
-			name: t(ok ? 'passed' : 'not_yet'),
-			meta: t('to_pass', { need, n: qs.length }) + (better && old ? ' · ' + t('new_best') : ''),
-			tip: ok ? (nextDrill() ? t('mark_next', { drill: nextDrill().label }) : t('mark_last')) : t('missed_below'),
-			state: ok ? 'ok' : 'bad',
-			bar: 1,
-		});
 		show(
 			h('div', { class: 'summary' }, [
-				h('div', { class: 'tiles' }, [tile(t('score'), `${score}/${qs.length}`, 'big ' + (ok ? 'good' : 'poor')), tile(t('time'), clock(time), 'big')]),
-				missed.length
-					? h('div', { class: 'misses' }, missed.map((q) => h('div', {}, [h('span', { text: v.line(q) }), h('b', { text: v.answerText(q) })])))
-					: h('p', { class: 'note', text: t('nothing_missed') }),
+				h('p', { class: 'note', html: ok ? (nextDrill() ? t('mark_next', { drill: nextDrill().label }) : t('mark_last')) : missed.length ? t('missed_below') : t('nothing_missed') }),
+				missed.length ? h('div', { class: 'misses' }, missed.map((q) => h('div', {}, [h('span', { text: v.line(q) }), h('b', { text: v.answerText(q) })]))) : null,
 			]),
 			true
 		);
 		const nd = nextDrill();
-		const again = { id: 'again', label: t('try_again'), key: 't', on: start };
-		const more = { id: 'practice', label: t('mode_practice'), key: 'p', on: () => setMode('practice') };
-		setActions(ok && nd ? [nextButton(t('next_drill'), () => setDrill(nd.id)), again, more] : [Object.assign(again, { primary: true, key: ' ' }), more]);
+		setActions(ok && nd ? [nextButton(t('next_drill'), () => setDrill(nd.id))] : []);
+		ui.result({
+			eyebrow: t('shell.test_complete') + ' · ' + drillOf(S.drill).label + ' · ' + t(ok ? 'passed' : 'not_yet'),
+			score, total: qs.length, time: clock(time), acc: Math.round((100 * score) / qs.length) + '%', streak: session.longest,
+			best: better && !!old, again: start, misses: missed.length ? () => setMode('practice') : null,
+			ok: score, bad: missed.length, hint: t('to_pass', { need, n: qs.length }),
+		});
 		advance = null;
 		fillRail(false);
 		showBest();
@@ -635,13 +624,12 @@ function fillRail(scroll) {
 		const b = bests[d.id === 'preflop' ? 'preflop:all' : d.id];
 		const done = passed(d.id);
 		list.append(
-			h('button', { class: 'item', type: 'button', 'data-drill': d.id, 'aria-pressed': String(d.id === S.drill), title: done ? t('test_passed') : t('pass_mark', { need: Math.ceil(PASS_MARK * TEST_SIZE[d.id]), n: TEST_SIZE[d.id] }), onclick: () => setDrill(d.id) }, [
+			h('button', { class: 'rg', type: 'button', 'data-drill': d.id, 'aria-pressed': String(d.id === S.drill), title: done ? t('test_passed') : t('pass_mark', { need: Math.ceil(PASS_MARK * TEST_SIZE[d.id]), n: TEST_SIZE[d.id] }), onclick: () => setDrill(d.id) }, [
 				h('span', {}, [h('i', { text: String(i + 1) }), document.createTextNode(d.label)]),
 				h('em', { class: done ? 'done' : upNext === d && !b ? 'next' : '', text: b ? `${b.score}/${b.total}` : upNext === d ? t('up_next') : '' }),
 			])
 		);
 	});
-	$('railPath').textContent = t('rail_path');
 	const open = list.querySelector('[aria-pressed="true"]');
 	if (scroll && open && open.scrollIntoView) open.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
@@ -651,20 +639,30 @@ function showBest() {
 }
 function fillPanel() {
 	setSeg('modeSeg', mode());
-	const n = TEST_SIZE[S.drill];
-	$('modeHint').textContent = mode() === 'test' ? t('mode_hint_test', { n, pass: Math.ceil(PASS_MARK * n) }) : t('mode_hint.' + mode());
 	$('seatBox').hidden = S.drill !== 'preflop';
 	setSeg('seatSeg', S.seat);
-	$('seatHint').textContent = S.seat === 'all' ? t('seat_hint_all') : t('seat_hint', { seat: seatName(S.seat), n: seat(S.seat).behind });
-	$('keysHint').innerHTML = t(mode() === 'study' ? 'keys_study' : 'keys_' + S.drill);
 	showBest();
+	if (ui) {
+		ui.refresh();
+		ui.statsOff(mode() === 'study');
+	}
 }
+// What the "i" beside a row says (the words that used to stand under it)
+function help(what) {
+	const n = TEST_SIZE[S.drill];
+	if (what === 'mode') return ['study', 'practice', 'test'].map((m) => [t('shell.mode_' + m), m === 'test' ? t('mode_hint_test', { n, pass: Math.ceil(PASS_MARK * n) }) : t('mode_hint.' + m), mode() === m]);
+	if (what === 'seat') return S.seat === 'all' ? t('seat_hint_all') : [[seatName(S.seat), t('seat_hint', { seat: seatName(S.seat), n: seat(S.seat).behind })], [t('seat_all'), t('seat_hint_all')]];
+	if (what === 'rail') return t('rail_path');
+	return '';
+}
+// The Keys window: the keys for the drill and mode on screen
+const keys = () => [t(mode() === 'study' ? 'keys_study' : 'keys_' + S.drill)];
 
 function start() {
 	run++;
 	advance = null;
 	setActions([]);
-	session.right = session.total = session.streak = 0;
+	session.right = session.total = session.streak = session.longest = 0;
 	session.t0 = 0;
 	session.frozen = null;
 	peek.q = null;
@@ -680,6 +678,7 @@ function start() {
 function setMode(m) {
 	S.mode[S.drill] = m;
 	saveSettings();
+	if (ui) ui.sound.play('mode');
 	start();
 }
 function setDrill(id) {
@@ -708,27 +707,28 @@ $('cleanBtn').addEventListener('click', () => {
 	setClean(true);
 });
 $('cleanExit').addEventListener('click', () => setClean(false));
-const intro = (on) => {
+const how = (on) => {
 	$('intro').hidden = !on;
-	if (on) $('introGo').focus();
-	else saved.set('seenIntro', true);
+	if (on) $('introClose').focus();
 };
-$('howBtn').addEventListener('click', () => intro(true));
-$('introGo').addEventListener('click', () => intro(false));
-$('intro').addEventListener('click', (e) => e.target === $('intro') && intro(false));
+$('howBtn').addEventListener('click', () => how(true));
+$('intro').addEventListener('click', (e) => (e.target === $('intro') || e.target.closest('.card-x')) && how(false));
 
 document.addEventListener('keydown', (e) => {
 	if (e.metaKey || e.ctrlKey || e.altKey) return;
 	if (!$('intro').hidden) {
 		if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
-			intro(false);
+			how(false);
 		}
 		return;
 	}
+	// the shell first: an "i" or a window open closes on Esc; ? is the Keys window, M the sound
+	if (ui.key(e)) return;
+	// then Esc one step at a time: a phone's settings sheet, then clean view
 	if (e.key === 'Escape') {
-		document.body.classList.remove('sheet-open');
-		setClean(false);
+		if (document.body.classList.contains('sheet-open')) document.body.classList.remove('sheet-open');
+		else setClean(false);
 		return;
 	}
 	const key = e.key === 'Enter' ? ' ' : e.key.toLowerCase();
@@ -745,11 +745,22 @@ document.addEventListener('keydown', (e) => {
 	}
 });
 
+const toast = () => {}; // (Poker has no toast: M switches the sound quietly, and Preferences shows it)
+ui = startShell({ lang, store: saved, sound: 'glass-quick', help, keys, toast });
+
 // a first visit opens the first drill in Study; a later one opens wherever you left off. Another language starts the
 // drill again, as changing any other setting does.
 start();
 lang.onChange(start);
-if (!saved.get('seenIntro', false)) intro(true);
+// a first visit opens on the three modes, once
+if (!saved.get('seenIntro', false)) {
+	saved.set('seenIntro', true);
+	ui.start({
+		name: SiteLanguage.bootText('tool_name') || 'Poker Trainer',
+		lines: () => ({ study: t('mode_hint.study'), practice: t('mode_hint.practice'), test: t('mode_hint_test', { n: TEST_SIZE[S.drill], pass: Math.ceil(PASS_MARK * TEST_SIZE[S.drill]) }) }),
+		pick: setMode,
+	});
+}
 
 // handles for the checks in tools-src/poker-trainer/verify/
 window.PT = { S, peek, start, setMode, setDrill, session };

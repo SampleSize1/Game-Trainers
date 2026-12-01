@@ -1,3 +1,4 @@
+// @ts-check
 // Every word the Blackjack Trainer shows, in English. Other languages would be lang/<code>.json, listed in the page's
 // SiteLanguage.start (/js/language.js picks the language and looks words up, as in every tool). Card ranks (A, 10, K),
 // the chart's letters (H, S, D, P, R) and the counting systems' names (Hi-Lo, KO…) are the game's own notation and stay.
@@ -24,9 +25,6 @@ export const EN = {
 	stat_streak: 'Streak',
 	done: 'Done',
 	mode: 'Mode',
-	'mode.study': 'Study',
-	'mode.practice': 'Practice',
-	'mode.test': 'Test',
 	system: 'Counting system',
 	drill: 'Drill',
 	group_lab: 'Cards at a time',
@@ -65,7 +63,6 @@ export const EN = {
 	intro_1: 'Blackjack can be beaten with two skills. Neither needs talent, only repetition.',
 	intro_strategy: '<b>Strategy.</b> For every hand against every dealer card there is one best play. Learn the chart, then drill it until you never miss. This alone brings the house edge down to about half a percent.',
 	intro_counting: '<b>Counting.</b> Keep a running total of the high and low cards that have left the shoe, turn it into a true count, and you know when the remaining cards favour you. Work down the drills in order: card values, running count, true count, index plays, a full table, and finally a bankroll session, where you size your bets from the count and see what the skill is worth in money.',
-	intro_2: 'Each drill has three modes: <b>Study</b> shows you the answers, <b>Practice</b> quizzes you and brings your misses back, and <b>Test</b> is a timed run with your best score saved in this browser.',
 	start: 'Start',
 
 	/* ---------- the drills, the rail and the settings ---------- */
@@ -234,7 +231,7 @@ export const EN = {
 	/* ---------- strategy ---------- */
 	trouble_spots: 'Your trouble spots',
 	basic_strategy: 'Basic strategy',
-	trouble_empty: 'Nothing here yet. Hands you miss in Practice or Test are collected here until you get them right twice in a row.',
+	trouble_empty: 'Nothing here yet. Hands you miss are collected here until you get them right twice in a row.',
 	chart_tip: 'Find your hand on the left and the dealer’s card along the top. Tap any square to see what each play is worth and the rule for that row.',
 	best_play_q: 'What’s the best play?',
 	you_said_play: 'You said {said}. The best play is <b>{best}</b>.',
@@ -246,7 +243,7 @@ export const EN = {
 	},
 	perfect_run: 'A perfect run. Try it again for a faster time, or move on to the next section.',
 	practise_misses: 'Practise the misses',
-	no_trouble: '<b>No trouble spots.</b> Hands you miss in Practice or Test are collected here, and leave once you get them right twice in a row.',
+	no_trouble: '<b>No trouble spots.</b> Hands you miss are collected here, and leave once you get them right twice in a row.',
 	nothing_to_fix: 'Nothing to fix',
 	pick_another: 'Pick another section to keep going',
 	near_coin_flip: 'A near coin-flip: it costs almost nothing.',

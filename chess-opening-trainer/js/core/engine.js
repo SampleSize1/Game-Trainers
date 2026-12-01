@@ -1,3 +1,4 @@
+// @ts-check
 // Talking to the chess engine (Stockfish) in its own language, UCI. No page code: the engine is
 // reached through two functions, so the same code drives the browser's worker and, in the build
 // scripts and tests, the engine running under Node.

@@ -14,7 +14,7 @@ Play a chess opening against an engine until you make a mistake or miss a chance
 - **Mistakes come back.** A position you slipped in is kept. Later runs steer back into that line, "Fix mistakes" goes through the list one position at a time, and a position leaves the list when you play it right.
 - **Settings.** How strict it is (stop on blunders, mistakes or inaccuracies), a menu of about sixty openings to start from, and the length of a run.
 
-Progress stays in your browser: no account, nothing is sent anywhere. The engine runs in your browser too.
+In English, German, Spanish, French, Italian, Dutch, Portuguese, Polish, Russian, Ukrainian, Japanese, Korean, Chinese (simplified and traditional), Turkish, Vietnamese, Indonesian and Swedish (opening names stay English). Progress stays in your browser: no account, nothing is sent anywhere. The engine runs in your browser too.
 
 ## Files
 
@@ -22,7 +22,8 @@ This tool is one folder of [Game Trainers](../README.md). To run it on your comp
 
 | File | What it is |
 | --- | --- |
-| `index.html` | The page: markup and styles |
+| `index.html` | The page's markup |
+| `style.css` | Its look (after `../shell/shell.css`, the look every tool on samplesize1.com shares) |
 | `js/app.js` | The page's behaviour: what is on screen in each state, the buttons, the scores |
 | `js/board.js` | The board: drawing a position, taps and drags |
 | `js/core/trainer.js` | A run: the opponent's moves, the judging of yours, when it stops |

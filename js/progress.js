@@ -1,3 +1,4 @@
+// @ts-check
 /* Saved progress for the tools on samplesize1.com.
  *
  * Everything stays in the visitor's own browser (localStorage): no account,

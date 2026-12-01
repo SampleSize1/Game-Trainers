@@ -1,3 +1,4 @@
+// @ts-check
 /* Draws: counting outs, and the two percentages a call comes down to. No page code. */
 import { strength, RANK_LABELS, suitName } from './cards.js';
 import { t, language } from '../text.js';

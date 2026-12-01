@@ -1,3 +1,4 @@
+// @ts-check
 /* Cards and hand strength (Texas hold'em). No page code.
  *
  * A card is a number 0..51: its rank is card >> 2 (0 is a two, 12 an ace) and its suit card & 3

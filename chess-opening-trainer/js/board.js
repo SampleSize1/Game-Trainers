@@ -1,3 +1,4 @@
+// @ts-check
 // The board: draws a position and turns taps and drags into "from this square to that one".
 // It knows nothing about the rules: the page tells it which squares a piece may go to.
 //

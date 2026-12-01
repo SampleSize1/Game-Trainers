@@ -1,3 +1,4 @@
+// @ts-check
 /* The questions each drill asks. No page code: every maker takes rng() (a number in [0, 1)) and
  * returns a plain object with the cards, the right `answer`, a `key` naming what kind of question
  * it is, and `why`, the explanation in a sentence or two.

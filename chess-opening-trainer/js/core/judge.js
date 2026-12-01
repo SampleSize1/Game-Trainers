@@ -1,3 +1,4 @@
+// @ts-check
 // Judging a move: how much it gives up against the best move, and whether that stops the run.
 // No page code. (Its words are in ../text.js.)
 import { t } from '../text.js';

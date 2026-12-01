@@ -1,3 +1,4 @@
+// @ts-check
 /* Chess Opening Trainer
  *
  * You play the opening against a chess engine. The first time you make a mistake, or miss a chance
@@ -7,7 +8,9 @@
  * js/core/ (the opening book, talking to the engine, judging a move, the opponent, the explanation,
  * the run itself) and the rules come from js/vendor/chess.js; js/board.js draws the board. This file
  * is the page: what is on screen in each state, the buttons, the scores. Settings, scores and the
- * mistakes still to fix are saved in the browser through /js/progress.js.
+ * mistakes still to fix are saved in the browser through /js/progress.js. The screen around the board is the shell
+ * every tool shares (../shell/: the settings rows and their "i", Preferences, Keys, the sound); a run isn't a round
+ * of questions, so it has no Explore / Learn / Test and no score result, and its own three score boxes.
  */
 import { Chess } from './vendor/chess.js';
 import { BOOK } from '../data/book.js';
@@ -20,27 +23,16 @@ import { OPPONENTS, opponent } from './core/opponent.js';
 import { numbered } from './core/explain.js';
 import { createBoard } from './board.js';
 import { EN, t, useLanguage } from './text.js';
+import { h, layer as shellText, startShell } from '../../shell/shell.js';
 
 const $ = (id) => document.getElementById(id);
 const saved = window.SiteProgress ? window.SiteProgress.tool('chess-opening-trainer') : { get: (k, d) => d, set: () => {} };
+let ui = null; // the shell (../shell/shell.js): made once the page is wired up, below
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // The page's words, in the language picked (/js/language.js, which the page started)
-const lang = await SiteLanguage.open({ layers: [{ text: EN, files: new URL('../lang/', import.meta.url) }] });
+// its own words, then the shell's (the words every tool's screen says the same way: Preferences, Keys…)
+const lang = await SiteLanguage.open({ layers: [{ text: EN, files: new URL('../lang/', import.meta.url) }, shellText] });
 useLanguage(lang);
-
-function h(tag, attrs, kids) {
-	const el = document.createElement(tag);
-	for (const k in attrs || {}) {
-		const v = attrs[k];
-		if (v == null || v === false) continue;
-		if (k === 'class') el.className = v;
-		else if (k === 'text') el.textContent = v;
-		else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
-		else el.setAttribute(k, v === true ? '' : v);
-	}
-	for (const kid of [].concat(kids || [])) if (kid) el.append(kid);
-	return el;
-}
 
 // ------------------------------------------------------------------ settings and what is saved
 const LENGTHS = [8, 10, 12, 15];
@@ -194,6 +186,7 @@ async function userMove(from, to) {
 function stopped(stop) {
 	const mine = run();
 	V.shown = null;
+	if (ui) ui.sound.play('wrong');
 	if (V.mode === 'play') {
 		if (!mine.counted) {
 			mine.counted = true;
@@ -228,6 +221,7 @@ function finishRun() {
 		stats.clean++;
 		stats.streak++;
 		stats.best = Math.max(stats.best, stats.streak);
+		if (ui) ui.sound.play('finish', 'perfect');
 	}
 	saved.set('stats', stats);
 }
@@ -459,12 +453,17 @@ function seg(id, items, get, set) {
 	});
 	paint();
 }
-function hints() {
-	$('levelHint').textContent = t('level_hint.' + opponent(S.level).id);
-	$('strictHint').textContent = t('strict_hint.' + strictness(S.strict).id);
-	const o = OPENINGS.find((x) => x.name === S.opening);
-	$('openingHint').textContent = o ? t('opening_hint', { eco: o.eco }) : t('any_opening_hint');
+// What the "i" beside a row says (the words that used to stand under it): each choice and what it does, the one in use marked
+function help(what) {
+	if (what === 'level') return OPPONENTS.map((o) => [t('level.' + o.id), t('level_hint.' + o.id), opponent(S.level).id === o.id]);
+	if (what === 'strict') return STRICTNESS.map((o) => [t('strict.' + o.id), t('strict_hint.' + o.id), strictness(S.strict).id === o.id]);
+	if (what === 'opening') {
+		const o = OPENINGS.find((x) => x.name === S.opening);
+		return o ? t('opening_hint', { eco: o.eco }) : t('any_opening_hint');
+	}
+	return '';
 }
+const hints = () => ui && ui.refresh();
 // A new setting takes effect on the next run; if nothing has been played yet, that is now
 const fresh = () => !run() || run().played === 0 || run().status !== 'play';
 const applied = () => {
@@ -507,14 +506,19 @@ $('introGo').addEventListener('click', () => {
 	saved.set('seen', true);
 });
 
+$('intro').addEventListener('click', (e) => (e.target === $('intro') || e.target.closest('.card-x')) && $('introGo').click());
+
 document.addEventListener('keydown', (e) => {
 	if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('select, input, textarea')) return;
 	if (!$('intro').hidden) {
 		if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') $('introGo').click();
 		return;
 	}
+	// the shell first: an "i" or a window open closes on Esc; ? is the Keys window, M the sound
+	if (ui.key(e)) return;
 	const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-	if (key === 'Escape') return closeSheet(), document.body.classList.remove('clean');
+	// then Esc one step at a time: a phone's settings sheet, then clean view
+	if (key === 'Escape') return document.body.classList.contains('sheet-open') ? closeSheet() : document.body.classList.remove('clean');
 	if (key === 'n') return newRun();
 	if (key === 't') return tryAgain();
 	if (key === 'f') return (V.flip = !V.flip), render();
@@ -530,6 +534,9 @@ document.addEventListener('keydown', (e) => {
 		}
 	}
 });
+
+// the shell (../shell/shell.js): the "i" beside the rows, Preferences, Keys, the sound
+ui = startShell({ lang, store: saved, sound: 'glass-quick', help, keys: () => [t('keys')], toast: () => {} });
 
 // ------------------------------------------------------------------ start
 engine.ready().then(() => {
