@@ -295,6 +295,11 @@ body.clean .res-actions, body.clean .rhint { display: none; }
 .dlg { width: min(400px, 100%); gap: 16px; }
 .dlg-head { display: flex; justify-content: space-between; align-items: center; }
 .dlg h3 { margin: 0 0 7px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+/* Offline, at the foot of Preferences in every tool (public/js/offline.js adds it): what is saved, its button at the
+   row's end, a line under them */
+.offline .card-row output { flex: 1; min-width: 0; text-align: start; color: var(--fg); letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+.offline .card-row .btn { margin-inline-start: auto; font-family: var(--f-display); }
+.offline .hint { margin-top: 8px; }
 /* the first-visit card: the three modes as three big buttons, each with its one line */
 .dlg.start { width: min(440px, 100%); }
 .dlg.start h2 { font-size: 19px; letter-spacing: 0; text-transform: none; color: var(--bone); }
