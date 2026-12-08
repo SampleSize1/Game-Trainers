@@ -1,6 +1,6 @@
 {
 	"ui": {
-		"shell.help_aria": "Что это делает",
+		"shell.help_aria": "Пояснение",
 		"shell.prefs": "Общие настройки",
 		"shell.keys": "Клавиши",
 		"shell.close": "Закрыть",
@@ -21,7 +21,7 @@
 		"shell.time": "Время",
 		"shell.acc": "Точность",
 		"shell.streak": "Серия",
-		"shell.test_complete": "Тест пройден",
+		"shell.test_complete": "Тест окончен",
 		"shell.correct": {
 			"one": "верно",
 			"few": "верно",
