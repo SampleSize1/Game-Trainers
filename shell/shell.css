@@ -229,6 +229,13 @@ body.clean .res-actions, body.clean .rhint { display: none; }
 .rail .rgroup.open .subs { display: grid; }
 .rail .sb { padding: 5px 9px; font-size: 12.5px; color: var(--muted); }
 .rail .sb[aria-pressed="true"] { color: var(--fg); }
+/* a regions list's own last line, apart from the regions (the 3D atlases' Due for review): under a line, on the card's
+   own colour made solid, kept in sight at the foot of the card when the list scrolls; written like a region, its count a
+   blue pill while anything is due; picked, it is outlined like a region. (On a phone: below) */
+.rail-review { position: sticky; bottom: -10px; margin: 6px -8px -10px; padding: 7px 8px 10px; border-top: 1px solid var(--line-strong); background: #0d141b; border-radius: 0 0 var(--r) var(--r); }
+.rail .rg-due { width: 100%; }
+.rail .rg-due em { padding: 1px 7px; border-radius: 999px; }
+.rail .rg-due.has-due em { background: rgba(111, 208, 232, 0.16); color: var(--scan); font-weight: 600; }
 
 /* (desktop: the columns either side run down past the row of buttons under the model, to the bottom of the window:
    more room for the region list and the settings, and their height doesn't depend on what that row holds) */
@@ -379,6 +386,7 @@ body.clean .brand .sub, body.clean .flank { display: none; }
 @media (min-width: 901px) and (max-height: 940px) {
   .leftcol { gap: 8px; }
   .rail { padding-block: 7px; }
+  .rail-review { bottom: -7px; margin-bottom: -7px; padding-bottom: 7px; }   /* (the card's foot follows its padding) */
   .rail .rg { padding: 5px 9px; }
   .rail .sb { padding: 3px 9px; }
   .rail-title { margin-bottom: 4px; }
@@ -462,6 +470,10 @@ body.clean #cleanExit { display: inline-block; opacity: .55; }
   .rail button { flex: none; background: var(--panel); border-color: var(--line); white-space: nowrap; }
   .rail .rg { padding: 6px 10px; font-size: 13px; }
   .rail .sb { padding: 6px 10px; font-size: 12.5px; border-style: dashed; }
+  /* (the list's own last line is the row's first chip: the end of a scrolling row is out of sight) */
+  .rail-review { display: contents; }
+  .rail .rg-due { order: -1; width: auto; margin-inline-end: 4px; }
+  .rail .rg-due em { padding: 0 6px; }
   .dock { grid-column: 1; grid-row: 6; }
   .dock .btn { padding: 9px 12px; }
   #settingsBtn, #viewBtn { display: inline-block; }
