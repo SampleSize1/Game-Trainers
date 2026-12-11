@@ -8,7 +8,7 @@ Learn the basics of Texas hold'em in six short drills: read your hand, know who 
 
 ## What it does
 
-Six drills, in the order a beginner needs them. Each has **Study** (shows the answers), **Practice** (quizzes you; a question you miss comes back three questions later, then once more) and **Test** (timed; 90% is a pass and puts a tick beside the drill).
+Six drills, in the order a beginner needs them. Each has **Study** (shows the answers), **Practice** (quizzes you; a question you miss comes back six questions later, then once more further on) and **Test** (timed; 90% is a pass and puts a tick beside the drill).
 
 1. **Hand ranks**: two cards and a board, name your best five-card hand
 2. **Who wins?**: a board and two players' cards. Kickers, split pots, and the times the board plays

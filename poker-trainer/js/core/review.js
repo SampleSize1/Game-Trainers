@@ -5,7 +5,8 @@
  * answer rather than reread it. Get it right then and it returns once more, further on; get that
  * right too and it's done. Miss it again and it starts over.
  */
-export function createReview({ soon = 3, later = 8 } = {}) {
+import { BACK_SOON, BACK_LATER } from '../../../shell/spacing.js';
+export function createReview({ soon = BACK_SOON, later = BACK_LATER } = {}) {   // (the gaps every tool keeps, shell/spacing.js)
 	const queue = []; // { q, due, step }
 	let answered = 0;
 	return {

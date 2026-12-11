@@ -17,6 +17,7 @@
  * Preferences, Keys, the first-visit card, the result of a test in the name's place, the sound).
  */
 import { EN, t, useLanguage } from './text.js';
+import { BACK_SOON } from '../../shell/spacing.js';
 import { RANKS, SUITS, pip, val, isRed, newDecks, shuffle, cardOf, handTotal, describe } from './core/cards.js';
 import { UPS, PAIRS, upIndex, decide as decideFor, chartCode as chartCodeFor, houseEdge as houseEdgeFor } from './core/strategy.js';
 import { SYSTEMS, tagOf as tagIn, deckSum as deckSumOf, balanced as isBalanced, tagValues as tagValuesOf, INDEX_PLAYS, spreadFor, betUnits, rungs, trueCountFreq, EDGE_PER_TC, edgeAt } from './core/counting.js';
@@ -560,7 +561,7 @@ useLanguage(lang);
 					advance = ask;
 					setTimeout(() => my === run && advance === ask && ask(), 650);
 				} else {
-					due.push({ c, at: asked + 3 + rnd(3) });
+					due.push({ c, at: asked + BACK_SOON + rnd(3) });   // (the gap every tool keeps, shell/spacing.js, and a little more at random)
 					const cost = (d.ev[d.best] - d.ev[id]) * 100;
 					prompt({
 						state: 'bad',
@@ -714,7 +715,7 @@ useLanguage(lang);
 					while (c.r === last);
 				last = c.r;
 				asked++;
-				oneCard(c, ask, (right) => !right && due.push({ c: { r: c.r, s: c.s }, at: asked + 2 + rnd(3) }), t('n_answered', { n: session.total }));
+				oneCard(c, ask, (right) => !right && due.push({ c: { r: c.r, s: c.s }, at: asked + BACK_SOON + rnd(3) }), t('n_answered', { n: session.total }));
 			};
 			ask();
 		},
@@ -1141,7 +1142,7 @@ useLanguage(lang);
 						if (a.id === truth) a.el.classList.add('is-right');
 						else if (a.id === id) a.el.classList.add('is-wrong');
 					}
-					if (!right) due.push({ p, at: asked + 2 + rnd(3) });
+					if (!right) due.push({ p, at: asked + BACK_SOON + rnd(3) });
 					prompt({
 						state: right ? 'ok' : 'bad',
 						eyebrow: t(right ? 'correct' : 'not_quite'),
